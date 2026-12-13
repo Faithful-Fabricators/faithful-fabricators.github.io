@@ -393,6 +393,23 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
     }, { threshold: 0.5 });
     clips.forEach(v => vo.observe(v));
   }
+  // Download the clips quietly once the page has finished loading, one at a time and
+  // at low priority, so they're ready before the reader scrolls to them.
+  if (!reduce && clips.length && 'fetch' in window && !(navigator.connection && navigator.connection.saveData)) {
+    const warm = async () => {
+      for (const v of clips) {
+        const src = (v.querySelector('source') || v).src;
+        if (!src || v.dataset.seen) continue;
+        try {
+          const blob = await (await fetch(src, { priority: 'low' })).blob();
+          if (!v.dataset.seen) { v.src = URL.createObjectURL(blob); v.preload = 'auto'; }
+        } catch (e) { /* the clip still streams normally when it scrolls in */ }
+      }
+    };
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+    const start = () => setTimeout(() => idle(warm, { timeout: 3000 }), 1500);
+    if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+  }
   if (!reduce) {
     const deco = [...document.querySelectorAll('.deco span')];
     const depth = [...document.querySelectorAll('[data-depth]')];
